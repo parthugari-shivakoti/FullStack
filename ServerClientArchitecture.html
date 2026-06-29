@@ -1,0 +1,1232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Interactive Client-Server Architecture Visualizer</title>
+    <style>
+        /* --- RESET & GLOBAL STYLES --- */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        body {
+            background-color: #0f172a;
+            color: #f8fafc;
+            min-height: 100vh;
+            overflow-x: hidden;
+            padding-bottom: 60px;
+        }
+
+        /* --- HEADER --- */
+        header {
+            text-align: center;
+            padding: 30px 20px;
+            background: linear-gradient(180deg, rgba(30, 41, 59, 0.5) 0%, rgba(15, 23, 42, 0) 100%);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+        }
+
+        header h1 {
+            font-size: 2.2rem;
+            font-weight: 700;
+            letter-spacing: -0.05em;
+            background: linear-gradient(to right, #3b82f6, #8b5cf6, #ef4444);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 8px;
+        }
+
+        header p {
+            color: #94a3b8;
+            font-size: 1rem;
+        }
+
+        header span.crush {
+            color: #ef4444;
+            font-weight: 600;
+            animation: pulse-heart 1.5s infinite;
+            display: inline-block;
+        }
+
+        @keyframes pulse-heart {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.15); }
+        }
+
+        /* --- CONTAINER --- */
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 20px;
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 30px;
+        }
+
+        @media (min-width: 1024px) {
+            .container {
+                grid-template-columns: 3fr 1fr;
+            }
+        }
+
+        /* --- GLASSMORPHISM CARD STYLE --- */
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.04);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 16px;
+            padding: 24px;
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+            transition: all 0.4s ease;
+            position: relative;
+        }
+
+        .glass-panel.active-component {
+            border-color: #3b82f6;
+            box-shadow: 0 0 25px rgba(59, 130, 246, 0.4);
+            transform: translateY(-2px);
+            animation: pulse-border 2s infinite ease-in-out;
+        }
+
+        @keyframes pulse-border {
+            0%, 100% { border-color: rgba(59, 130, 246, 0.8); }
+            50% { border-color: rgba(139, 92, 246, 1); }
+        }
+
+        /* --- VISUALIZATION BOARD --- */
+        .vis-board {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 60px;
+            position: relative;
+            padding: 40px 10px;
+            background: rgba(15, 23, 42, 0.6);
+            border-radius: 20px;
+            border: 1px solid rgba(255, 255, 255, 0.03);
+            min-height: 850px;
+        }
+
+        /* SVG Connections Overlay */
+        .network-lines {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 1;
+        }
+
+        .network-lines path {
+            fill: none;
+            stroke: rgba(255, 255, 255, 0.1);
+            stroke-width: 3;
+            stroke-dasharray: 6 4;
+            transition: stroke 0.3s, stroke-width 0.3s;
+        }
+
+        .network-lines path.active-path {
+            stroke: #3b82f6;
+            stroke-width: 4;
+            animation: dash 30s linear infinite;
+        }
+        
+        .network-lines path.active-path.return-path {
+            stroke: #22c55e;
+        }
+
+        @keyframes dash {
+            to { stroke-dashoffset: -1000; }
+        }
+
+        /* --- CLIENT COMPONENT --- */
+        .client-container {
+            z-index: 2;
+            width: 100%;
+            display: flex;
+            justify-content: center;
+        }
+
+        .phone-mockup {
+            width: 280px;
+            height: 480px;
+            border: 10px solid #1e293b;
+            border-radius: 36px;
+            background: #000;
+            position: relative;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.6);
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .phone-notch {
+            width: 120px;
+            height: 18px;
+            background: #1e293b;
+            position: absolute;
+            top: 0;
+            left: 50%;
+            transform: translateX(-50%);
+            border-bottom-left-radius: 12px;
+            border-bottom-right-radius: 12px;
+            z-index: 10;
+        }
+
+        .phone-screen {
+            flex: 1;
+            padding: 24px 16px 16px 16px;
+            display: flex;
+            flex-direction: column;
+            background: linear-gradient(180deg, #121212 0%, #000000 100%);
+            color: #fff;
+            font-size: 0.9rem;
+        }
+
+        .instagram-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-top: 10px;
+            margin-bottom: 20px;
+        }
+
+        .instagram-logo {
+            font-family: 'Arial', sans-serif;
+            font-weight: bold;
+            font-style: italic;
+            font-size: 1.4rem;
+            background: linear-gradient(45deg, #f09433 0%, #e6683c 25%, #dc2743 50%, #cc2366 75%, #bc1888 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .user-tag {
+            font-size: 0.75rem;
+            background: rgba(255,255,255,0.1);
+            padding: 2px 8px;
+            border-radius: 10px;
+            color: #94a3b8;
+        }
+
+        .search-bar-container {
+            position: relative;
+            margin-bottom: 20px;
+        }
+
+        .search-input {
+            width: 100%;
+            background: #262626;
+            border: none;
+            border-radius: 8px;
+            padding: 10px 12px;
+            color: #fff;
+            font-size: 0.85rem;
+            outline: none;
+        }
+
+        .search-btn {
+            position: absolute;
+            right: 4px;
+            top: 4px;
+            background: #3b82f6;
+            border: none;
+            color: white;
+            padding: 6px 12px;
+            border-radius: 6px;
+            font-size: 0.75rem;
+            cursor: pointer;
+            font-weight: 600;
+        }
+
+        /* Profile Result State */
+        .profile-result {
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            text-align: center;
+            animation: fadeIn 0.5s ease forwards;
+            margin-top: 10px;
+        }
+
+        .profile-avatar {
+            width: 75px;
+            height: 75px;
+            border-radius: 50%;
+            background: linear-gradient(45deg, #facc15, #e6683c, #bc1888);
+            padding: 3px;
+            margin-bottom: 12px;
+        }
+
+        .profile-avatar-inner {
+            width: 100%;
+            height: 100%;
+            background: #262626;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.8rem;
+        }
+
+        .profile-name {
+            font-weight: 600;
+            font-size: 1.1rem;
+            margin-bottom: 2px;
+        }
+
+        .profile-username {
+            color: #a1a1aa;
+            font-size: 0.8rem;
+            margin-bottom: 16px;
+        }
+
+        .profile-stats {
+            display: flex;
+            gap: 20px;
+            margin-bottom: 16px;
+            width: 100%;
+            justify-content: transform;
+            border-top: 1px solid #262626;
+            border-bottom: 1px solid #262626;
+            padding: 10px 0;
+        }
+
+        .stat-item {
+            flex: 1;
+            text-align: center;
+        }
+
+        .stat-val {
+            font-weight: bold;
+            display: block;
+            font-size: 0.95rem;
+        }
+
+        .stat-lbl {
+            font-size: 0.7rem;
+            color: #71717a;
+        }
+
+        .profile-bio {
+            font-size: 0.8rem;
+            color: #e4e4e7;
+            line-height: 1.4;
+        }
+
+        /* --- INTERMEDIATE NODES (WIFI, INTERNET, LB) --- */
+        .middleware-row {
+            display: flex;
+            gap: 40px;
+            justify-content: center;
+            align-items: center;
+            width: 100%;
+            z-index: 2;
+            flex-wrap: wrap;
+        }
+
+        .node-box {
+            padding: 12px 24px;
+            border-radius: 12px;
+            font-weight: 600;
+            font-size: 0.85rem;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            letter-spacing: 0.05em;
+            text-transform: uppercase;
+        }
+
+        .node-wifi { background: rgba(250, 204, 21, 0.1); border: 1px solid rgba(250, 204, 21, 0.3); color: #facc15; }
+        .node-internet { background: rgba(139, 92, 246, 0.1); border: 1px solid rgba(139, 92, 246, 0.3); color: #8b5cf6; }
+        .node-lb { background: rgba(239, 68, 68, 0.1); border: 1px solid rgba(239, 68, 68, 0.3); color: #ef4444; }
+
+        .node-box.active-node {
+            animation: node-pulse 1.5s infinite alternative;
+        }
+
+        @keyframes node-pulse {
+            to { transform: scale(1.05); box-shadow: 0 0 15px currentColor; }
+        }
+
+        /* --- SERVER ARCHITECTURE CARD --- */
+        .server-cluster {
+            z-index: 2;
+            width: 100%;
+            max-width: 650px;
+        }
+
+        .server-title {
+            font-size: 0.8rem;
+            text-transform: uppercase;
+            letter-spacing: 0.1em;
+            color: #94a3b8;
+            margin-bottom: 16px;
+            border-bottom: 1px solid rgba(255,255,255,0.1);
+            padding-bottom: 6px;
+            display: flex;
+            justify-content: space-between;
+        }
+
+        .server-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 16px;
+        }
+
+        @media(min-width: 500px) {
+            .server-grid { grid-template-columns: repeat(3, 1fr); }
+        }
+
+        .service-card {
+            background: rgba(255,255,255,0.03);
+            border: 1px solid rgba(255,255,255,0.06);
+            border-radius: 10px;
+            padding: 16px;
+            text-align: center;
+            transition: all 0.3s;
+        }
+
+        .service-card.active-service {
+            background: rgba(59, 130, 246, 0.1);
+            border-color: #3b82f6;
+            box-shadow: 0 0 15px rgba(59, 130, 246, 0.3);
+            transform: scale(1.02);
+        }
+
+        .service-icon {
+            font-size: 1.4rem;
+            margin-bottom: 8px;
+            display: block;
+        }
+
+        .service-name {
+            font-size: 0.85rem;
+            font-weight: 600;
+        }
+
+        /* --- DATABASE COMPONENT --- */
+        .db-container {
+            margin-top: 10px;
+            grid-column: 1 / -1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            background: rgba(0,0,0,0.2);
+            padding: 16px;
+            border-radius: 12px;
+            border: 1px solid rgba(255,255,255,0.04);
+        }
+
+        .db-cylinder {
+            width: 70px;
+            height: 80px;
+            position: relative;
+            margin-bottom: 12px;
+        }
+
+        .db-ellipse {
+            width: 100%;
+            height: 20px;
+            background: #475569;
+            border: 2px solid #64748b;
+            border-radius: 50%;
+            position: absolute;
+            box-sizing: border-box;
+        }
+
+        .db-ellipse.top { top: 0; z-index: 3; background: #64748b; }
+        .db-ellipse.mid { top: 30px; z-index: 2; border-top: none; border-radius: 0 0 50% 50% / 0 0 100% 100%;}
+        .db-ellipse.bottom { bottom: 0; z-index: 1; border-top: none; border-radius: 0 0 50% 50% / 0 0 100% 100%; }
+
+        .db-wall {
+            width: 100%;
+            height: 60px;
+            background: #475569;
+            border-left: 2px solid #64748b;
+            border-right: 2px solid #64748b;
+            position: absolute;
+            top: 10px;
+            z-index: 0;
+        }
+
+        .db-container.active-db .db-ellipse.top { background: #22c55e; border-color: #4ade80; }
+        .db-container.active-db .db-ellipse { background: rgba(34, 197, 94, 0.7); border-color: #4ade80; }
+        .db-container.active-db .db-wall { background: rgba(34, 197, 94, 0.6); border-color: #4ade80; }
+        .db-container.active-db {
+            box-shadow: 0 0 20px rgba(34, 197, 94, 0.2);
+            border-color: rgba(34, 197, 94, 0.4);
+        }
+
+        .db-tables {
+            display: flex;
+            gap: 12px;
+            justify-content: center;
+            width: 100%;
+            flex-wrap: wrap;
+        }
+
+        .db-table {
+            font-size: 0.75rem;
+            background: rgba(255,255,255,0.05);
+            padding: 4px 10px;
+            border-radius: 6px;
+            border: 1px solid rgba(255,255,255,0.1);
+            color: #94a3b8;
+        }
+
+        .db-table.active-table {
+            background: rgba(34, 197, 94, 0.15);
+            border-color: #22c55e;
+            color: #22c55e;
+            font-weight: bold;
+            animation: pulse-glow 1s infinite alternate;
+        }
+
+        @keyframes pulse-glow {
+            to { box-shadow: 0 0 8px rgba(34, 197, 94, 0.5); }
+        }
+
+        /* --- NETWORK PACKET --- */
+        .packet {
+            position: absolute;
+            padding: 6px 12px;
+            border-radius: 8px;
+            font-size: 0.7rem;
+            font-weight: bold;
+            font-family: monospace;
+            z-index: 100;
+            pointer-events: none;
+            opacity: 0;
+            transform: translate(-50%, -50%);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.5);
+            transition: top 0.8s cubic-bezier(0.25, 1, 0.5, 1), left 0.8s cubic-bezier(0.25, 1, 0.5, 1), opacity 0.2s;
+            white-space: nowrap;
+        }
+
+        .packet.request {
+            background: #3b82f6;
+            color: white;
+            border: 1px solid #60a5fa;
+        }
+
+        .packet.response {
+            background: #22c55e;
+            color: white;
+            border: 1px solid #4ade80;
+        }
+
+        /* --- SIDEBAR PANELS --- */
+        .sidebar {
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        .panel-title {
+            font-size: 0.85rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: #94a3b8;
+            margin-bottom: 12px;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        /* HTTP info block */
+        .http-meta-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            font-size: 0.75rem;
+            margin-bottom: 12px;
+            background: rgba(0,0,0,0.2);
+            padding: 10px;
+            border-radius: 8px;
+        }
+        
+        .meta-label { color: #64748b; }
+        .meta-val { font-weight: 600; text-align: right; font-family: monospace; }
+        .meta-val.method { color: #3b82f6; }
+        .meta-val.status.success { color: #22c55e; }
+
+        /* Console Logs */
+        .console-box {
+            height: 180px;
+            background: #020617;
+            border-radius: 10px;
+            font-family: 'Courier New', Courier, monospace;
+            padding: 12px;
+            overflow-y: auto;
+            font-size: 0.8rem;
+            line-height: 1.5;
+            border: 1px solid rgba(255,255,255,0.05);
+        }
+
+        .log-line {
+            margin-bottom: 6px;
+            opacity: 0;
+            transform: translateX(-50px);
+            animation: logSlide 0.3s forwards ease-out;
+        }
+
+        @keyframes logSlide {
+            to { opacity: 1; transform: translateX(0); }
+        }
+
+        .log-info { color: #3b82f6; }
+        .log-success { color: #22c55e; }
+        .log-warn { color: #facc15; }
+
+        /* JSON syntax viewer */
+        .json-box {
+            height: 150px;
+            background: #020617;
+            border-radius: 10px;
+            font-family: 'Courier New', Courier, monospace;
+            padding: 12px;
+            overflow-y: auto;
+            font-size: 0.78rem;
+            border: 1px solid rgba(255,255,255,0.05);
+            white-space: pre;
+        }
+
+        .json-key { color: #f87171; }
+        .json-val-str { color: #a3e635; }
+        .json-val-num { color: #facc15; }
+
+        /* SQL View */
+        .sql-box {
+            background: rgba(139, 92, 246, 0.1);
+            border: 1px solid rgba(139, 92, 246, 0.2);
+            color: #c084fc;
+            padding: 10px;
+            border-radius: 8px;
+            font-family: monospace;
+            font-size: 0.75rem;
+            margin-top: 8px;
+            display: none;
+        }
+
+        /* Educational Description */
+        .edu-box {
+            background: rgba(59, 130, 246, 0.05);
+            border-left: 4px solid #3b82f6;
+            padding: 12px;
+            border-radius: 0 8px 8px 0;
+            font-size: 0.9rem;
+            line-height: 1.5;
+            color: #cbd5e1;
+            min-height: 70px;
+        }
+
+        /* --- CONTROLS BAR --- */
+        .controls-container {
+            grid-column: 1 / -1;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            justify-content: center;
+            align-items: center;
+            padding: 16px;
+            background: rgba(15, 23, 42, 0.8);
+            border-top: 1px solid rgba(255,255,255,0.05);
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            z-index: 1000;
+            backdrop-filter: blur(10px);
+        }
+
+        .step-indicator {
+            font-size: 0.85rem;
+            font-weight: 600;
+            background: rgba(255,255,255,0.06);
+            padding: 8px 16px;
+            border-radius: 20px;
+            color: #cbd5e1;
+            border: 1px solid rgba(255,255,255,0.05);
+            margin-right: 12px;
+        }
+
+        .btn {
+            background: rgba(255,255,255,0.06);
+            color: white;
+            border: 1px solid rgba(255,255,255,0.1);
+            padding: 8px 16px;
+            border-radius: 8px;
+            font-weight: 600;
+            font-size: 0.85rem;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            transition: all 0.2s;
+        }
+
+        .btn:hover:not(:disabled) {
+            background: rgba(255,255,255,0.12);
+            border-color: rgba(255,255,255,0.2);
+        }
+
+        .btn:disabled {
+            opacity: 0.4;
+            cursor: not-allowed;
+        }
+
+        .btn-primary { background: #3b82f6; border-color: #60a5fa; }
+        .btn-primary:hover:not(:disabled) { background: #2563eb; }
+
+        .btn-success { background: #22c55e; border-color: #4ade80; }
+        .btn-success:hover:not(:disabled) { background: #16a34a; }
+
+        .btn-danger { background: #ef4444; border-color: #f87171; }
+        .btn-danger:hover:not(:disabled) { background: #dc2626; }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>Interactive Client-Server Architecture</h1>
+        <p>Searching for your Instagram Crush <span class="crush">❤️</span></p>
+    </header>
+
+    <div class="container">
+        
+        <div class="vis-board" id="visualizationBoard">
+            
+            <svg class="network-lines">
+                <path id="line-client-wifi" d="" />
+                <path id="line-wifi-internet" d="" />
+                <path id="line-internet-lb" d="" />
+                <path id="line-lb-server" d="" />
+                <path id="line-server-db" d="" />
+            </svg>
+
+            <div id="networkPacket" class="packet request">GET /search?q=priya</div>
+
+            <div class="client-container">
+                <div class="phone-mockup glass-panel" id="comp-client">
+                    <div class="phone-notch"></div>
+                    <div class="phone-screen">
+                        <div class="instagram-header">
+                            <span class="instagram-logo">Instagram</span>
+                            <span class="user-tag" id="userTag">@rahul</span>
+                        </div>
+                        
+                        <div class="search-bar-container">
+                            <input type="text" class="search-input" id="phoneSearchInput" readonly placeholder="Search">
+                            <button class="search-btn" id="phoneSearchBtn">Search</button>
+                        </div>
+
+                        <div class="profile-result" id="profileContainer">
+                            <div class="profile-avatar">
+                                <div class="profile-avatar-inner">👩‍💻</div>
+                            </div>
+                            <div class="profile-name">Priya</div>
+                            <div class="profile-username">@priya_dev</div>
+                            <div class="profile-stats">
+                                <div class="stat-item"><span class="stat-val">81</span><span class="stat-lbl">Posts</span></div>
+                                <div class="stat-item"><span class="stat-val">524</span><span class="stat-lbl">Followers</span></div>
+                                <div class="stat-item"><span class="stat-val">203</span><span class="stat-lbl">Following</span></div>
+                            </div>
+                            <div class="profile-bio">Frontend Developer ❤️<br>Building beautiful interfaces.</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="middleware-row">
+                <div class="node-box node-wifi" id="comp-wifi">📶 WiFi Router</div>
+                <div class="node-box node-internet" id="comp-internet">🌐 The Internet</div>
+                <div class="node-box node-lb" id="comp-lb">⚖️ Load Balancer</div>
+            </div>
+
+            <div class="server-cluster glass-panel" id="comp-server">
+                <div class="server-title">
+                    <span>🏠 Instagram Backend Infrastructure</span>
+                    <span style="font-family: monospace; color:#3b82f6;">v2.4-prod</span>
+                </div>
+                
+                <div class="server-grid">
+                    <div class="service-card" id="srv-auth">
+                        <span class="service-icon">🔒</span>
+                        <span class="service-name">Authentication</span>
+                    </div>
+                    <div class="service-card" id="srv-api">
+                        <span class="service-icon">⚡</span>
+                        <span class="service-name">Search API</span>
+                    </div>
+                    <div class="service-card" id="srv-logic">
+                        <span class="service-icon">⚙️</span>
+                        <span class="service-name">Business Logic</span>
+                    </div>
+
+                    <div class="db-container" id="srv-db">
+                        <div class="db-cylinder">
+                            <div class="db-ellipse top"></div>
+                            <div class="db-wall"></div>
+                            <div class="db-ellipse mid"></div>
+                            <div class="db-ellipse bottom"></div>
+                        </div>
+                        <div style="font-size: 0.8rem; font-weight: bold; margin-bottom: 10px;">PostgreSQL Database</div>
+                        
+                        <div class="db-tables">
+                            <div class="db-table" id="tbl-users">users</div>
+                            <div class="db-table">posts</div>
+                            <div class="db-table">followers</div>
+                            <div class="db-table">stories</div>
+                        </div>
+                        
+                        <div class="sql-box" id="sqlViewer">
+                            SELECT * FROM users WHERE username = 'priya';
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+
+        </div>
+
+        <div class="sidebar">
+            
+            <div class="glass-panel">
+                <div class="panel-title">📡 Network State Inspector</div>
+                <div class="http-meta-grid">
+                    <span class="meta-label">HTTP Method</span>
+                    <span class="meta-val method" id="metaMethod">-</span>
+                    
+                    <span class="meta-label">Request URL</span>
+                    <span class="meta-val" id="metaUrl">-</span>
+                    
+                    <span class="meta-label">Status Code</span>
+                    <span class="meta-val status" id="metaStatus">-</span>
+                    
+                    <span class="meta-label">Response Time</span>
+                    <span class="meta-val" id="metaTime">-</span>
+                    
+                    <span class="meta-label">Content-Type</span>
+                    <span class="meta-val" id="metaType">-</span>
+                </div>
+            </div>
+
+            <div class="glass-panel">
+                <div class="panel-title">📖 Educational Insights</div>
+                <div class="edu-box" id="eduExplainer">
+                    Welcome! Press "Start" or "Next Step" to trace how client-server engineering processes a lookup request in real time.
+                </div>
+            </div>
+
+            <div class="glass-panel">
+                <div class="panel-title">📦 JSON Payloads</div>
+                <div class="json-box" id="jsonViewer">{}</div>
+            </div>
+
+            <div class="glass-panel">
+                <div class="panel-title">🖥️ Server Engine Terminal Logs</div>
+                <div class="console-box" id="consoleLogs">
+                    <div style="color: #64748b;">[SYSTEM] Pipeline initialized. Awaiting user context triggers...</div>
+                </div>
+            </div>
+
+        </div>
+
+    </div>
+
+    <div class="controls-container">
+        <div class="step-indicator" id="stepCounter">Step: 0 / 10</div>
+        <button class="btn" id="btnPrev" disabled onclick="triggerPrevious()">◀ Previous</button>
+        <button class="btn btn-primary" id="btnNext" onclick="triggerNext()">Next Step ▶</button>
+        <button class="btn btn-success" id="btnAuto" onclick="toggleAutoPlay()">⚡ Auto Play</button>
+        <button class="btn btn-danger" id="btnReset" onclick="resetPipeline()">🔄 Reset</button>
+    </div>
+
+    <script>
+        // Data configurations modeling 10 distinctive step schemas
+        const stepsData = [
+            {
+                step: 1,
+                title: "User Input Simulation",
+                explainer: "Rahul targets the Instagram search interface and specifies the parameters query string: 'Priya'. No data network operations have launched yet; the execution frame stays fully local to the client UI runtime system environment.",
+                consoleLog: { type: "info", text: "User typed 'Priya' into search text field view component." },
+                meta: { method: "-", url: "-", status: "-", time: "-", type: "-" },
+                json: {},
+                activeComponents: ["comp-client"],
+                activeServices: [],
+                packet: { visible: false }
+            },
+            {
+                step: 2,
+                title: "Constructing HTTP Protocol Frame",
+                explainer: "The Instagram application architecture initiates an underlying asynchronous HTTP query blueprint. It structures a GET operation parsing routing parameters over strict network protocols.",
+                consoleLog: { type: "info", text: "Asynchronous HTTP query generated locally: GET /api/v1/search?q=priya" },
+                meta: { method: "GET", url: "/api/v1/search?q=priya", status: "Pending", time: "-", type: "application/json" },
+                json: {},
+                activeComponents: ["comp-client"],
+                activeServices: [],
+                packet: { visible: true, text: "GET /search?q=priya", type: "request", node: "comp-client" }
+            },
+            {
+                step: 3,
+                title: "Traversing Outer Gateway Infrastructures",
+                explainer: "The encoded physical request packets dispatch globally over Local Wireless LAN gateways (WiFi routers), resolving configurations across downstream DNS/Internet paths.",
+                consoleLog: { type: "info", text: "Sending upstream data layers safely past edge wireless router blocks..." },
+                meta: { method: "GET", url: "/api/v1/search?q=priya", status: "Pending", time: "12ms", type: "application/json" },
+                json: {},
+                activeComponents: ["comp-wifi", "comp-internet"],
+                activeServices: [],
+                packet: { visible: true, text: "GET /search?q=priya", type: "request", node: "comp-internet" }
+            },
+            {
+                step: 4,
+                title: "Load Balancer Proxy Processing",
+                explainer: "The inbound transmission vector arrives at Instagram's automated cloud architecture nodes. A High-Availability Load Balancer interceptor captures traffic, identifying optimal instances to serve requests.",
+                consoleLog: { type: "info", text: "Load balancer reverse proxy intercept completed. Handing over parameters to node container." },
+                meta: { method: "GET", url: "/api/v1/search?q=priya", status: "Processing", time: "28ms", type: "application/json" },
+                json: {},
+                activeComponents: ["comp-lb", "comp-server"],
+                activeServices: [],
+                packet: { visible: true, text: "GET /search?q=priya", type: "request", node: "comp-server" }
+            },
+            {
+                step: 5,
+                title: "Validating Secure Token States",
+                explainer: "The target infrastructure instance fires an Authentication firewall filter verification sweep to read Authorization credentials header contexts to match system security policies.",
+                consoleLog: { type: "success", text: "[AUTH] JWT identity signature matches criteria. User context verified as: @rahul." },
+                meta: { method: "GET", url: "/api/v1/search?q=priya", status: "Processing", time: "34ms", type: "application/json" },
+                json: {},
+                activeComponents: ["comp-server"],
+                activeServices: ["srv-auth"],
+                packet: { visible: false }
+            },
+            {
+                step: 6,
+                title: "Invoking Microservice Endpoints",
+                explainer: "The payload triggers the Search API controller module. The engine interprets the query parameter string, invoking execution protocols necessary to probe structured record environments.",
+                consoleLog: { type: "info", text: "[API] Routing request to matching indexing cluster database controller layers..." },
+                meta: { method: "GET", url: "/api/v1/search?q=priya", status: "Processing", time: "42ms", type: "application/json" },
+                json: {},
+                activeComponents: ["comp-server"],
+                activeServices: ["srv-api", "srv-logic"],
+                packet: { visible: false }
+            },
+            {
+                step: 7,
+                title: "Querying Storage Architectures",
+                explainer: "System microservices submit a relational query mapping matching rows inside indexed table volumes. It looks up storage definitions using structured language commands.",
+                consoleLog: { type: "info", text: "[DB] Dispatching dynamic indexed scanning pipeline targeting user registry indexes..." },
+                meta: { method: "GET", url: "/api/v1/search?q=priya", status: "Executing SQL", time: "58ms", type: "application/json" },
+                json: {},
+                activeComponents: ["comp-server"],
+                activeServices: ["srv-api", "srv-db", "tbl-users"],
+                showSql: true,
+                packet: { visible: true, text: "SQL SELECT", type: "request", node: "srv-db" }
+            },
+            {
+                step: 8,
+                title: "Compiling JSON Responses",
+                explainer: "The database locating operation hits index blocks and extracts raw field structures. The application transforms memory streams into standard JSON payload maps.",
+                consoleLog: { type: "success", text: "[SERVER] Database successfully returned 1 row data record entry. Response body JSON compiled." },
+                meta: { method: "GET", url: "/api/v1/search?q=priya", status: "200 OK", time: "72ms", type: "application/json" },
+                json: { id: 25, name: "Priya", followers: 524, posts: 81, following: 203, bio: "Frontend Developer ❤️" },
+                activeComponents: ["comp-server"],
+                activeServices: ["srv-api"],
+                packet: { visible: true, text: "200 OK (JSON)", type: "response", node: "comp-server" }
+            },
+            {
+                step: 9,
+                title: "Downstream Packet Transmission",
+                explainer: "The HTTP response entity journeys through external networks, switching physical route nodes backward safely toward the calling user machine asset coordinate context.",
+                consoleLog: { type: "info", text: "Downstream transfer sequence initialized. Routing packet payloads safely back down to client." },
+                meta: { method: "GET", url: "/api/v1/search?q=priya", status: "200 OK", time: "85ms", type: "application/json" },
+                json: { id: 25, name: "Priya", followers: 524, posts: 81, following: 203, bio: "Frontend Developer ❤️" },
+                activeComponents: ["comp-internet", "comp-wifi"],
+                activeServices: [],
+                packet: { visible: true, text: "200 OK (JSON)", type: "response", node: "comp-internet" }
+            },
+            {
+                step: 10,
+                title: "Parsing Payloads & Rendering DOM",
+                explainer: "The smartphone application captures the incoming stream parameters successfully. The Client Engine handles parsing vectors natively, re-rendering state interfaces dynamically without page reloads.",
+                consoleLog: { type: "success", text: "[CLIENT] Content delivery sequence complete. Layout rendered successfully on client screen." },
+                meta: { method: "GET", url: "/api/v1/search?q=priya", status: "200 OK (Cached)", time: "98ms", type: "application/json" },
+                json: { id: 25, name: "Priya", followers: 524, posts: 81, following: 203, bio: "Frontend Developer ❤️" },
+                activeComponents: ["comp-client"],
+                activeServices: [],
+                packet: { visible: false }
+            }
+        ];
+
+        let currentStep = 0;
+        let autoPlayTimer = null;
+
+        // Dynamic Element Position Tracker for Packet Positioning
+        function getRelativeCenter(elementId, parentId) {
+            const el = document.getElementById(elementId);
+            const parent = document.getElementById(parentId);
+            if (!el || !parent) return { x: 0, y: 0 };
+            
+            const elRect = el.getBoundingClientRect();
+            const parentRect = parent.getBoundingClientRect();
+            
+            return {
+                x: (elRect.left + elRect.width / 2) - parentRect.left,
+                y: (elRect.top + elRect.height / 2) - parentRect.top
+            };
+        }
+
+        // Draw network line structures statically based on current DOM dimensions
+        function redrawNetworkTopologyLines() {
+            const boardId = "visualizationBoard";
+            
+            const pClient = getRelativeCenter("comp-client", boardId);
+            const pWifi = getRelativeCenter("comp-wifi", boardId);
+            const pInternet = getRelativeCenter("comp-internet", boardId);
+            const pLb = getRelativeCenter("comp-lb", boardId);
+            const pServer = getRelativeCenter("comp-server", boardId);
+            const pDb = getRelativeCenter("srv-db", boardId);
+
+            // Configure target path descriptions
+            document.getElementById("line-client-wifi").setAttribute("d", `M ${pClient.x} ${pClient.y} L ${pWifi.x} ${pWifi.y}`);
+            document.getElementById("line-wifi-internet").setAttribute("d", `M ${pWifi.x} ${pWifi.y} L ${pInternet.x} ${pInternet.y}`);
+            document.getElementById("line-internet-lb").setAttribute("d", `M ${pInternet.x} ${pInternet.y} L ${pLb.x} ${pLb.y}`);
+            document.getElementById("line-lb-server").setAttribute("d", `M ${pLb.x} ${pLb.y} L ${pServer.x} ${pServer.y}`);
+            document.getElementById("line-server-db").setAttribute("d", `M ${pServer.x} ${pServer.y - 100} L ${pDb.x} ${pDb.y - 40}`);
+        }
+
+        // Output Custom Formatting for JSON view block
+        function renderSyntaxHighlightedJson(obj) {
+            if (Object.keys(obj).length === 0) return "{}";
+            let str = JSON.stringify(obj, null, 2);
+            return str.replace(/("(\\u[a-zA-Z0-9]{4}|\\[^u]|[^\\"])*"(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d*)?(?:[eE][+-]?\d+)?)/g, function (match) {
+                let cls = 'json-val-num';
+                if (/^"/.test(match)) {
+                    if (/:$/.test(match)) {
+                        return '<span class="json-key">' + match + '</span>';
+                    } else {
+                        return '<span class="json-val-str">' + match + '</span>';
+                    }
+                }
+                return '<span class="' + cls + '">' + match + '</span>';
+            });
+        }
+
+        // Main rendering engine implementation
+        function updatePipelineVisualizationView() {
+            if (currentStep === 0) {
+                // Default fallback initialization states
+                document.getElementById("stepCounter").innerText = "Step: 0 / 10";
+                document.getElementById("eduExplainer").innerText = 'Welcome! Click "Next Step" or "Auto Play" to start the simulation.';
+                document.getElementById("jsonViewer").innerHTML = "{}";
+                document.getElementById("phoneSearchInput").value = "";
+                document.getElementById("profileContainer").style.display = "none";
+                document.getElementById("networkPacket").style.opacity = "0";
+                document.getElementById("sqlViewer").style.display = "none";
+                
+                // Reset metadata
+                document.getElementById("metaMethod").innerText = "-";
+                document.getElementById("metaUrl").innerText = "-";
+                document.getElementById("metaStatus").innerText = "-";
+                document.getElementById("metaStatus").className = "meta-val status";
+                document.getElementById("metaTime").innerText = "-";
+                document.getElementById("metaType").innerText = "-";
+
+                // Clear structural modifications
+                document.querySelectorAll(".glass-panel, .node-box, .service-card, .db-container, .db-table").forEach(el => {
+                    el.classList.remove("active-component", "active-node", "active-service", "active-db", "active-table");
+                });
+                document.querySelectorAll(".network-lines path").forEach(p => p.className.baseVal = "");
+                
+                document.getElementById("btnPrev").disabled = true;
+                document.getElementById("btnNext").disabled = false;
+                return;
+            }
+
+            const config = stepsData[currentStep - 1];
+
+            // Render Core Indicators
+            document.getElementById("stepCounter").innerText = `Step: ${config.step} / 10`;
+            document.getElementById("eduExplainer").innerHTML = `<strong>${config.title}</strong><br>${config.explainer}`;
+            document.getElementById("jsonViewer").innerHTML = renderSyntaxHighlightedJson(config.json);
+
+            // Handle UI Forms alterations
+            const inputField = document.getElementById("phoneSearchInput");
+            if (currentStep === 1) {
+                inputField.value = "P";
+                setTimeout(() => inputField.value = "Pr", 100);
+                setTimeout(() => inputField.value = "Pri", 200);
+                setTimeout(() => inputField.value = "Priy", 300);
+                setTimeout(() => inputField.value = "Priya", 400);
+            } else if (currentStep > 1) {
+                inputField.value = "Priya";
+            } else {
+                inputField.value = "";
+            }
+
+            // Target search results presentation container
+            document.getElementById("profileContainer").style.display = (currentStep === 10) ? "flex" : "none";
+            document.getElementById("sqlViewer").style.display = config.showSql ? "block" : "none";
+
+            // Map inspector indicators
+            document.getElementById("metaMethod").innerText = config.meta.method;
+            document.getElementById("metaUrl").innerText = config.meta.url;
+            document.getElementById("metaStatus").innerText = config.meta.status;
+            
+            const statusEl = document.getElementById("metaStatus");
+            statusEl.className = "meta-val status";
+            if (config.meta.status === "200 OK" || config.meta.status === "200 OK (Cached)") {
+                statusEl.classList.add("success");
+            }
+
+            document.getElementById("metaTime").innerText = config.meta.time;
+            document.getElementById("metaType").innerText = config.meta.type;
+
+            // Manage CSS Active State Classes Mapping
+            document.querySelectorAll(".glass-panel, .node-box, .service-card, .db-container, .db-table").forEach(el => {
+                el.classList.remove("active-component", "active-node", "active-service", "active-db", "active-table");
+            });
+
+            config.activeComponents.forEach(id => {
+                const target = document.getElementById(id);
+                if (target) {
+                    if (target.classList.contains("node-box")) target.classList.add("active-node");
+                    else target.classList.add("active-component");
+                }
+            });
+
+            config.activeServices.forEach(id => {
+                const target = document.getElementById(id);
+                if (target) {
+                    if (id === "srv-db") target.classList.add("active-db");
+                    else if (id.startsWith("tbl-")) target.classList.add("active-table");
+                    else target.classList.add("active-service");
+                }
+            });
+
+            // Console Streams Output Handler
+            const consoleBox = document.getElementById("consoleLogs");
+            const logLine = document.createElement("div");
+            logLine.className = `log-line log-${config.consoleLog.type}`;
+            logLine.innerHTML = `[${config.meta.status !== '-' ? config.meta.status : 'INFO'}] ${config.consoleLog.text}`;
+            consoleBox.appendChild(logLine);
+            consoleBox.scrollTop = consoleBox.scrollHeight;
+
+            // Packet Physics Simulator engine coordinates mapping mapping
+            const pkt = document.getElementById("networkPacket");
+            if (config.packet.visible) {
+                pkt.className = `packet ${config.packet.type}`;
+                pkt.innerText = config.packet.text;
+                
+                const coord = getRelativeCenter(config.packet.node, "visualizationBoard");
+                pkt.style.left = `${coord.x}px`;
+                pkt.style.top = `${coord.y}px`;
+                pkt.style.opacity = "1";
+            } else {
+                pkt.style.opacity = "0";
+            }
+
+            // Animate SVG Line overlays based on directions
+            document.querySelectorAll(".network-lines path").forEach(p => p.className.baseVal = "");
+            if (currentStep === 2 || currentStep === 3) {
+                document.getElementById("line-client-wifi").className.baseVal = "active-path";
+                document.getElementById("line-wifi-internet").className.baseVal = "active-path";
+            } else if (currentStep === 4) {
+                document.getElementById("line-internet-lb").className.baseVal = "active-path";
+                document.getElementById("line-lb-server").className.baseVal = "active-path";
+            } else if (currentStep === 7) {
+                document.getElementById("line-server-db").className.baseVal = "active-path";
+            } else if (currentStep === 8) {
+                document.getElementById("line-server-db").className.baseVal = "active-path return-path";
+            } else if (currentStep === 9) {
+                document.getElementById("line-lb-server").className.baseVal = "active-path return-path";
+                document.getElementById("line-internet-lb").className.baseVal = "active-path return-path";
+                document.getElementById("line-wifi-internet").className.baseVal = "active-path return-path";
+                document.getElementById("line-client-wifi").className.baseVal = "active-path return-path";
+            }
+
+            // Dynamic tracking controls bounds state handling
+            document.getElementById("btnPrev").disabled = (currentStep === 0);
+            document.getElementById("btnNext").disabled = (currentStep === 10);
+        }
+
+        // Stepper Navigation Callbacks
+        function triggerNext() {
+            if (currentStep < 10) {
+                currentStep++;
+                updatePipelineVisualizationView();
+            } else {
+                clearAutoPlaySequence();
+            }
+        }
+
+        function triggerPrevious() {
+            if (currentStep > 0) {
+                currentStep--;
+                updatePipelineVisualizationView();
+            }
+        }
+
+        function resetPipeline() {
+            clearAutoPlaySequence();
+            currentStep = 0;
+            const consoleBox = document.getElementById("consoleLogs");
+            consoleBox.innerHTML = '<div style="color: #64748b;">[SYSTEM] Pipeline reset execution completed. Ready to trace.</div>';
+            updatePipelineVisualizationView();
+        }
+
+        function toggleAutoPlay() {
+            const btn = document.getElementById("btnAuto");
+            if (autoPlayTimer) {
+                clearAutoPlaySequence();
+            } else {
+                if (currentStep >= 10) currentStep = 0;
+                btn.innerText = "⏸ Pause";
+                btn.className = "btn btn-danger";
+                // Trigger auto playback step transitions every 1.5s
+                autoPlayTimer = setInterval(() => {
+                    if (currentStep < 10) {
+                        triggerNext();
+                    } else {
+                        clearAutoPlaySequence();
+                    }
+                }, 1800);
+                triggerNext();
+            }
+        }
+
+        function clearAutoPlaySequence() {
+            if (autoPlayTimer) {
+                clearInterval(autoPlayTimer);
+                autoPlayTimer = null;
+            }
+            const btn = document.getElementById("btnAuto");
+            btn.innerText = "⚡ Auto Play";
+            btn.className = "btn btn-success";
+        }
+
+        // Setup layout listener loops to handle viewports resizing accurately
+        window.addEventListener("resize", () => {
+            redrawNetworkTopologyLines();
+            if (currentStep > 0) updatePipelineVisualizationView();
+        });
+        
+        // Window processing setup mapping
+        window.addEventListener("load", () => {
+            setTimeout(redrawNetworkTopologyLines, 200);
+        });
+    </script>
+</body>
+</html>
